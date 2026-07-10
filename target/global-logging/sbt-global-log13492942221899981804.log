@@ -1,0 +1,9 @@
+[debug] > Exec({file:/C:/Users/PC/IdeaProjects/scala-interpreter/}scala-interpreter/run, None, None)
+[debug] Evaluating tasks: Compile / run
+[debug] Running task... Cancel: Signal, check cycles: false, forcegc: true
+[info] compiling 1 Scala source to C:\Users\PC\IdeaProjects\scala-interpreter\target\scala-3.6.4\classes ...
+[info] done compiling
+[success] Total time: 19 s, completed Jul 10, 2026, 12:58:33 PM
+[debug] > Exec(idea-shell, None, None)
+[debug] > Exec(, None, None)
+[debug] > Exec(idea-shell, None, None)
