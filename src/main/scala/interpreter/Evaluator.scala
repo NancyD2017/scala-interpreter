@@ -3,6 +3,7 @@ package interpreter
 import interpreter.Value.IntVal
 
 type Env = Map[String, Value]
+class EnvBox(var env: Env)
 
 object Evaluator {
   def run(expr: Expr): Value = eval(expr, Map.empty)
@@ -23,6 +24,30 @@ object Evaluator {
         val leftVal = eval(left, env)
         val rightVal = eval(right, env)
         evalBinOp(op, leftVal, rightVal)
+      case Expr.Lambda(param, body) =>
+        Value.ClosureVal(param, body, new EnvBox(env))
+      case Expr.App(funExpr, argExpr) =>
+        val funEval = eval(funExpr, env)
+        val argEval = eval(argExpr, env)
+        funEval match
+          case Value.ClosureVal(p, b, e) =>
+            eval(b, e.env + (p -> argEval))
+          case other =>
+            throw RuntimeException(s"Cannot apply non-function value: $other")
+      case Expr.If(body, left, right) =>
+        eval(body, env) match
+          case Value.BoolVal(true) => eval(left, env)
+          case Value.BoolVal(false) => eval(right, env)
+          case other => throw new RuntimeException(s"Condition must be Bool, got: $other")
+      case Expr.LetRec(name, valueExpr, bodyExpr) =>
+        val closureValue = eval(valueExpr, env)
+        closureValue match
+          case cv @ Value.ClosureVal(_, _, envBox) =>
+            envBox.env = envBox.env + (name -> cv)
+          case _ =>
+            throw new RuntimeException("let rec value must be a function")
+        val recEnv = env + (name -> closureValue)
+        eval(bodyExpr, recEnv)
       case other => 
         throw RuntimeException(s"Cannot evaluate yet: $other")
     }
