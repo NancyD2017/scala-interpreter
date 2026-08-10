@@ -1,6 +1,6 @@
 package interpreter
 
-class EvaluatorSpec extends munit.FunSuite{
+class EvaluatorTest extends munit.FunSuite{
   test("evaluate number literal") {
     assertEquals(Evaluator.run(Expr.Num(5)), Value.IntVal(5))
   }

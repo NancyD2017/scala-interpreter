@@ -2,7 +2,7 @@ package interpreter
 
 import interpreter.Expr.Var
 
-class ParserSpec extends munit.FunSuite {
+class ParserTest extends munit.FunSuite {
   test("simple variable") {
     val tokens = Lexer.tokenize("x")
     assertEquals(Parser.parse(tokens), Expr.Var("x"))
