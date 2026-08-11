@@ -1,6 +1,6 @@
 package interpreter
 
-type TypeEnv = Map[String, Type]
+type TypeEnv = Map[String, Scheme]
 
 enum Type:
   case TInt
