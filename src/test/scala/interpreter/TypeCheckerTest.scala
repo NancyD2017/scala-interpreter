@@ -22,7 +22,7 @@ class TypeCheckerTest extends munit.FunSuite {
       case Type.TFun(param, body) => assertEquals(param, body)
       case other => fail(s"Expected TFun, got $other")
   }
-  test("infer type of lambda using its parameter in arithmetic") {
+  test("infer type of lambda using its parameter in arithmetic") { //threw exception during initial steps
     intercept[RuntimeException]{
       val gen = new TypeVarGen()
       TypeChecker.infer(Expr.Lambda("x", Expr.BinOP("+", Expr.Var("x"), Expr.Num(1))), Map.empty, gen)
@@ -132,5 +132,80 @@ class TypeCheckerTest extends munit.FunSuite {
     val exprBool = Expr.Let("id", idExpr, Expr.App(Expr.Var("id"), Expr.Bool(true)))
     assertEquals(TypeChecker.infer(exprInt, Map.empty, gen), Type.TInt)
     assertEquals(TypeChecker.infer(exprBool, Map.empty, gen), Type.TBool)
+  }
+
+  test("infer type of addition") {
+    val gen = new TypeVarGen()
+    val expr = Expr.BinOP("+", Expr.Num(1), Expr.Num(1))
+    assertEquals(TypeChecker.infer(expr, Map.empty, gen), Type.TInt)
+  }
+  test("infer type of comparison") {
+    val gen = new TypeVarGen()
+    val expr = Expr.BinOP("<", Expr.Num(1), Expr.Num(8))
+    assertEquals(TypeChecker.infer(expr, Map.empty, gen), Type.TBool)
+  }
+  test("adding bool and int throws") {
+    val gen = new TypeVarGen()
+    val expr = Expr.BinOP("/", Expr.Num(5), Expr.Bool(true))
+    intercept[RuntimeException]{
+      TypeChecker.infer(expr, Map.empty, gen)
+    }
+  }
+  test("lambda parameter resolves to Int through BinOp") {
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.Lambda("x", Expr.BinOP("+", Expr.Var("x"), Expr.Num(1))), Map.empty, gen)
+    assertEquals(t, Type.TFun(Type.TInt, Type.TInt))
+  }
+  test("infer type of simple if") {
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.If(Expr.Bool(true), Expr.Num(2), Expr.Num(3)), Map.empty, gen)
+    assertEquals(t, Type.TInt)
+  }
+  test("infer type of if with comparison condition") {
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.If(Expr.BinOP(">", Expr.Num(2), Expr.Num(3)), Expr.Num(2), Expr.Num(3)), Map.empty, gen)
+    assertEquals(t, Type.TInt)
+  }
+  test("if with non-bool condition throws") {
+    val gen = new TypeVarGen()
+    val t = Expr.If(Expr.Num(1), Expr.Num(2), Expr.Num(3))
+    intercept[RuntimeException]{
+      TypeChecker.infer(t, Map.empty, gen)
+    }
+  }
+  test("if with mismatched branch types throws") {
+    val gen = new TypeVarGen()
+    val t = Expr.If(Expr.Bool(false), Expr.Num(2), Expr.Bool(true))
+    intercept[RuntimeException] {
+      TypeChecker.infer(t, Map.empty, gen)
+    }
+  }
+  test("if branches resolve shared type variable") {
+    // fun x -> if true then x else 5 -> TFun(TInt, TInt),
+    // потому что ветка else=5 заставляет x (изначально TVar) стать Int
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.Lambda("x", Expr.If(Expr.Bool(true), Expr.Var("x"), Expr.Num(5))), Map.empty, gen)
+    assertEquals(t, Type.TFun(Type.TInt, Type.TInt))
+  }
+  test("infer type of recursive factorial") {
+  //let rec fact = fun n -> if n == 0 then 1 else n * fact (n-1) in fact 5.
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.LetRec("fact",
+      Expr.Lambda("n", Expr.If(Expr.BinOP("==", Expr.Var("n"), Expr.Num(0)), Expr.Num(1),
+        Expr.BinOP("*", Expr.Var("n"), Expr.App(Expr.Var("fact"), Expr.BinOP("-", Expr.Var("n"), Expr.Num(1)))))), Expr.Num(5)), Map.empty, gen)
+    assertEquals(t, Type.TInt)
+  }
+  test("letrec value that doesn't actually recurse still works") {
+    // let rec x = 5 in x
+    val gen = new TypeVarGen()
+    val t = TypeChecker.infer(Expr.LetRec("x", Expr.Num(5), Expr.Var("x")), Map.empty, gen)
+    assertEquals(t, Type.TInt)
+  }
+  test("letrec with type mismatch in recursive call throws") {
+    // let rec f = fun n -> f true in f 1
+    val gen = new TypeVarGen()
+    intercept[RuntimeException]{
+      TypeChecker.infer(Expr.LetRec("f", Expr.Lambda("n", Expr.App(Expr.Var("f"), Expr.Bool(true))), Expr.App(Expr.Var("f"), Expr.Num(1))), Map.empty, gen)
+    }
   }
 }

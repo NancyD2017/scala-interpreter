@@ -1,9 +1,12 @@
 package interpreter
 
-type Substitution = Map[Int, Type]
-
 object TypeChecker {
   def infer(expr: Expr, typeEnv: TypeEnv, gen: TypeVarGen): Type =
+    val box = new SubstBox()
+    val t = inferType(expr, typeEnv, gen, box)
+    applySubst(box.subst, t)
+
+  private def inferType(expr: Expr, typeEnv: TypeEnv, gen: TypeVarGen, box: SubstBox): Type =
     expr match
       case Expr.Num(_) => Type.TInt
       case Expr.Bool(_) => Type.TBool
@@ -14,19 +17,44 @@ object TypeChecker {
       case Expr.Lambda(param, body) =>
         val paramType: Type = gen.fresh()
         val newTypeEnv: TypeEnv = typeEnv + (param -> Scheme(Nil, paramType))
-        val bodyType: Type = infer(body, newTypeEnv, gen)
-        Type.TFun(paramType, bodyType)
+        val bodyType: Type = inferType(body, newTypeEnv, gen, box)
+        Type.TFun(applySubst(box.subst, paramType), bodyType)
       case Expr.App(fun, arg) =>
-        val argType = infer(arg, typeEnv, gen)
-        val funType = infer(fun, typeEnv, gen)
+        val argType = inferType(arg, typeEnv, gen, box)
+        val funType = inferType(fun, typeEnv, gen, box)
         val newGen = gen.fresh()
-        val s = unify(funType, Type.TFun(argType, newGen))
-        applySubst(s, newGen)
+        unifyM(funType, Type.TFun(argType, newGen), box)
+        applySubst(box.subst, newGen)
       case Expr.Let(name, value, body) =>
-        val valueType = infer(value, typeEnv, gen)
-        val scheme = generalize(typeEnv, valueType)
+        val valueType = inferType(value, typeEnv, gen, box)
+        val resolvedValueType = applySubst(box.subst, valueType)
+        val scheme = generalize(typeEnv, resolvedValueType)
         val newTypeEnv = typeEnv + (name -> scheme)
-        infer(body, newTypeEnv, gen)
+        inferType(body, newTypeEnv, gen, box)
+      case Expr.BinOP(op, left, right) =>
+        val leftType = inferType(left, typeEnv, gen, box)
+        val rightType = inferType(right, typeEnv, gen, box)
+        unifyM(leftType, Type.TInt, box)
+        unifyM(rightType, Type.TInt, box)
+        if arithmeticOps.contains(op) then Type.TInt
+        else if logicOps.contains(op) then Type.TBool
+        else throw new RuntimeException(s"Unknown operator: $op")
+      case Expr.If(cond, thenBranch, elseBranch) =>
+        val condType = inferType(cond, typeEnv, gen, box)
+        unifyM(condType, Type.TBool, box)
+        val thenType = inferType(thenBranch, typeEnv, gen, box)
+        val elseType = inferType(elseBranch, typeEnv, gen, box)
+        unifyM(thenType, elseType, box)
+        applySubst(box.subst, thenType)
+      case Expr.LetRec(name, valueExpr, bodyExpr) =>
+        val tempType = gen.fresh()
+        val tempTypeEnv = typeEnv + (name -> Scheme(Nil, tempType))
+        val valueType = inferType(valueExpr, tempTypeEnv, gen, box)
+        unifyM(tempType, valueType, box)
+        val resolvedType = applySubst(box.subst, valueType)
+        val scheme = generalize(typeEnv, resolvedType)
+        val newTypeEnv = typeEnv + (name -> scheme)
+        inferType(bodyExpr, newTypeEnv, gen, box)
       case other =>
         throw new RuntimeException(s"Cannot infer type yet: $other")
 
@@ -77,4 +105,10 @@ object TypeChecker {
 
   def freeTypeVars(typeEnv: TypeEnv): Set[Int] =
     typeEnv.values.flatMap(freeTypeVars).toSet
+
+  def unifyM(t1: Type, t2: Type, box: SubstBox): Unit =
+    val resolved1 = applySubst(box.subst, t1)
+    val resolved2 = applySubst(box.subst, t2)
+    val newSubst = unify(resolved1, resolved2)
+    box.subst = composeSub(newSubst, box.subst)
 }
