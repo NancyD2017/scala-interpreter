@@ -41,6 +41,8 @@ object Parser {
         parseLet(rest)
       case Token.FUN :: rest =>
         parseLambda(rest)
+      case Token.IF :: rest =>
+        parseIf(rest)
       case _ =>
         parseCmp(tokens)
     }
@@ -78,6 +80,20 @@ object Parser {
         }
     }
   }
+
+  def parseIf(tokens: List[Token]): (Expr, List[Token]) =
+    val (condExpr, afterCond) = parseExpr(tokens)
+    afterCond match
+      case Token.THEN :: afterThen =>
+        val (thenExpr, afterThenExpr) = parseExpr(afterThen)
+        afterThenExpr match
+          case Token.ELSE :: afterElse =>
+            val (elseExpr, afterElseExpr) = parseExpr(afterElse)
+            (Expr.If(condExpr, thenExpr, elseExpr), afterElseExpr)
+          case other =>
+            throw new RuntimeException(s"Expected 'else' after then-branch, got $other")
+      case other =>
+        throw new RuntimeException(s"Expected 'then' after if-condition, got $other")
 
   def parseMul(tokens: List[Token]) : (Expr, List[Token]) = {
     val (first, afterFirst) = parseApp(tokens)

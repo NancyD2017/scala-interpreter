@@ -78,6 +78,29 @@ class ParserTest extends munit.FunSuite {
     val expected = Expr.App(Expr.Var("f"), Expr.Var("x"))
     assertEquals(Parser.parse(tokens), expected)
   }
+  test("simple if expression") {
+    val tokens = Lexer.tokenize("if true then 1 else 2")
+    val expected = Expr.If(Expr.Bool(true), Expr.Num(1), Expr.Num(2))
+    assertEquals(Parser.parse(tokens), expected)
+  }
+
+  test("if with comparison condition") {
+    val tokens = Lexer.tokenize("if 1 == 1 then 2 else 3")
+    val expected = Expr.If(Expr.BinOP("==", Expr.Num(1), Expr.Num(1)), Expr.Num(2), Expr.Num(3))
+    assertEquals(Parser.parse(tokens), expected)
+  }
+
+  test("if without then throws") {
+    intercept[RuntimeException] {
+      Parser.parse(Lexer.tokenize("if true 1 else 2"))
+    }
+  }
+
+  test("if without else throws") {
+    intercept[RuntimeException] {
+      Parser.parse(Lexer.tokenize("if true then 1"))
+    }
+  }
 
   test("application with number argument") {
     val tokens = Lexer.tokenize("id 42")
